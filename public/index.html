@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>uHacks Mentorship Pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><script src="/app.js"></script></head>
+<body><div class="wrap">
+<script>document.write(HEAD)</script>
+<h1>Mentorship Pilot</h1>
+<p class="lead">Free 10 to 20 minute video chats with working professionals. Pick a time, and you get the meeting link right away.</p>
+<p class="note" id="tz"></p>
+<h2>Choose a professional</h2>
+<div id="list"><p class="dim">Loading...</p></div>
+</div>
+<script>
+document.getElementById('tz').textContent = 'Times are shown in your timezone: ' + TZ.replace('_', ' ');
+let current = null;
+
+async function load() {
+  const el = document.getElementById('list');
+  try {
+    const { pros } = await api('pros');
+    if (!pros.length) { el.innerHTML = '<p class="dim">No times are open yet. Check back soon.</p>'; return; }
+    el.innerHTML = pros.map((p) => {
+      const days = {};
+      p.slots.forEach((s) => (days[dayKey(s.start)] ||= []).push(s));
+      return `<div class="pro" id="pro-${p.id}">
+        <h3>${esc(p.name)}</h3>
+        <div class="role">${esc([p.role, p.company].filter(Boolean).join(' at '))}</div>
+        ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
+        ${p.linkedin ? `<p class="dim"><a href="${esc(p.linkedin)}" target="_blank" rel="noopener">LinkedIn</a></p>` : ''}
+        ${Object.entries(days).map(([d, ss]) => `<div class="day">${esc(d)}</div><div class="slots">${ss.map((s) =>
+          `<button class="slot" data-pro="${p.id}" data-slot="${s.id}" data-start="${s.start}" data-dur="${s.duration}" ${s.left ? '' : 'disabled'}>${esc(timeOf(s.start))}<small>${s.left ? s.left + ' left' : 'full'}</small></button>`).join('')}</div>`).join('')}
+        <div class="box hide" id="form-${p.id}"></div>
+      </div>`;
+    }).join('');
+    el.querySelectorAll('button.slot').forEach((b) => b.addEventListener('click', () => pick(b)));
+  } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+}
+
+function pick(btn) {
+  document.querySelectorAll('button.slot.sel').forEach((b) => b.classList.remove('sel'));
+  document.querySelectorAll('.box').forEach((b) => { b.classList.add('hide'); b.innerHTML = ''; });
+  btn.classList.add('sel');
+  const box = document.getElementById('form-' + btn.dataset.pro);
+  const proName = btn.closest('.pro').querySelector('h3').textContent;
+  box.classList.remove('hide');
+  box.innerHTML = `<p style="margin-bottom:12px">Book <b>${esc(fullTime(btn.dataset.start))}</b> with ${esc(proName)}</p>
+    <form><div class="row"><div><label>Your name</label><input name="name" required></div><div><label>Email</label><input name="email" type="email" required></div></div>
+    <div><label>School or program (optional)</label><input name="school"></div>
+    <div><button class="primary" type="submit">Book this time</button></div><div class="err"></div></form>`;
+  const form = box.querySelector('form');
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const err = form.querySelector('.err');
+    err.textContent = '';
+    try {
+      const r = await api('book', { method: 'POST', body: { slotId: btn.dataset.slot, name: f.get('name'), email: f.get('email'), school: f.get('school') } });
+      done(box, r);
+    } catch (e) { err.textContent = e.message; if (/filled|available/.test(e.message)) load(); }
+  });
+}
+
+function done(box, r) {
+  const title = 'uHacks mentorship chat with ' + r.pro.name;
+  const desc = 'Mentorship chat with ' + r.pro.name + (r.pro.company ? ' (' + r.pro.company + ')' : '') + '\nJoin: ' + r.link;
+  box.innerHTML = `<p class="ok"><b>You're booked.</b></p>
+    <p>${esc(fullTime(r.start))} (${esc(TZ.replace('_', ' '))}), ${r.duration} minutes with ${esc(r.pro.name)}.</p>
+    <div class="linkbox"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:#9be3b1">${esc(r.link)}</a></div>
+    <p class="note">Save this link or add it to your calendar. We cannot email it to you yet.</p>
+    <div style="margin-top:12px"><button id="ics">Add to calendar</button></div>`;
+  box.querySelector('#ics').addEventListener('click', () => download(icsFile({ title, start: r.start, duration: r.duration, link: r.link, desc }), 'uhacks-mentorship.ics'));
+  document.querySelectorAll('button.slot').forEach((b) => (b.disabled = true));
+}
+load();
+</script></body></html>

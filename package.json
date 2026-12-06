@@ -1,0 +1,8 @@
+{
+  "name": "uhacks-mentors",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node dev/server.mjs" },
+  "dependencies": { "@upstash/redis": "^1.34.0" }
+}

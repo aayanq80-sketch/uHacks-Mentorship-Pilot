@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin | uHacks mentorship</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><script src="/app.js"></script></head>
+<body><div class="wrap" style="max-width:980px">
+<script>document.write(HEAD)</script>
+<h1>Admin</h1>
+<p class="lead" id="sum"></p>
+<div style="margin-top:14px"><button id="csv" class="hide">Download bookings (CSV)</button></div>
+<div id="out"><p class="dim">Loading...</p></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const key = q.get('key') || sessionStorage.getItem('adminKey') || prompt('Admin key');
+if (key) sessionStorage.setItem('adminKey', key);
+let data = [];
+async function load() {
+  const el = document.getElementById('out');
+  try {
+    data = (await api('admin?key=' + encodeURIComponent(key))).pros;
+    const slots = data.flatMap((p) => p.slots);
+    const bookings = slots.flatMap((s) => s.bookings);
+    document.getElementById('sum').textContent = data.length + ' professionals, ' + slots.length + ' time slots, ' + bookings.length + ' bookings';
+    document.getElementById('csv').classList.remove('hide');
+    el.innerHTML = data.map((p) => `<h2>${esc(p.name)} <span class="dim" style="text-transform:none;letter-spacing:0">${esc(p.company)}</span></h2>
+      <p class="dim">${esc(p.role || '')} ${p.linkedin ? ' | ' + esc(p.linkedin) : ''} | ${esc(p.link)}</p>
+      <p class="dim">Their manage link: <a style="color:#9be3b1" href="/manage?id=${p.id}&t=${p.token}">${esc(location.origin)}/manage?id=${p.id}&amp;t=${p.token}</a></p>
+      <table><tr><th>Time</th><th>Students</th><th></th></tr>${p.slots.map((s) => `<tr><td>${esc(fullTime(s.start))}<br><span class="dim">${s.duration} min, cap ${s.cap}</span></td>
+        <td>${s.bookings.map((b) => `<div class="bk">${esc(b.name)} <span>${esc(b.email)}${b.school ? ', ' + esc(b.school) : ''}</span> <button data-rb="${s.id}|${esc(b.email)}">x</button></div>`).join('') || '<span class="dim">none</span>'}</td>
+        <td><button data-rs="${s.id}">Remove slot</button></td></tr>`).join('')}</table>
+      <div style="margin-top:10px"><button data-rp="${p.id}">Remove ${esc(p.name)}</button></div>`).join('') || '<p class="dim">Nothing yet.</p>';
+    el.querySelectorAll('[data-rb]').forEach((b) => b.onclick = () => act('removeBooking', { slotId: b.dataset.rb.split('|')[0], email: b.dataset.rb.split('|')[1] }, 'Remove this booking?'));
+    el.querySelectorAll('[data-rs]').forEach((b) => b.onclick = () => act('removeSlot', { slotId: b.dataset.rs }, 'Remove this slot and its bookings?'));
+    el.querySelectorAll('[data-rp]').forEach((b) => b.onclick = () => act('removePro', { id: b.dataset.rp }, 'Remove this professional and all their slots?'));
+  } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+}
+async function act(action, extra, msg) {
+  if (!confirm(msg)) return;
+  await api('admin', { method: 'POST', body: { key, action, ...extra } });
+  load();
+}
+document.getElementById('csv').onclick = () => {
+  const rows = [['Professional', 'Company', 'Time (UTC)', 'Student', 'Email', 'School']];
+  data.forEach((p) => p.slots.forEach((s) => s.bookings.forEach((b) => rows.push([p.name, p.company, s.start, b.name, b.email, b.school || '']))));
+  const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+  download(new Blob([csv], { type: 'text/csv' }), 'uhacks-bookings.csv');
+};
+load();
+</script></body></html>

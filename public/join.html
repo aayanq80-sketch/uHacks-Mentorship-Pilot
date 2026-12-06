@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>uHacks Mentorship Pilot: Professionals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><script src="/app.js"></script></head>
+<body><div class="wrap">
+<script>document.write(HEAD)</script>
+<h1>Join the pilot</h1>
+<p class="lead">Thanks for helping. Add your details and when you are free in January or February. Students pick a time and see your meeting link. Each chat is 10 to 20 minutes with 2 to 3 students.</p>
+<div id="main">
+<form id="f">
+  <h2>About you</h2>
+  <div class="row"><div><label>Name</label><input name="name" required></div><div><label>Company</label><input name="company" required></div></div>
+  <div class="row"><div><label>Role</label><input name="role" placeholder="Software engineer"></div><div><label>LinkedIn (optional)</label><input name="linkedin" placeholder="https://linkedin.com/in/..."></div></div>
+  <div><label>One line about you (optional)</label><textarea name="bio" rows="2" maxlength="240" placeholder="What you work on, or what you can help with"></textarea></div>
+  <div><label>Your Zoom or Meet link</label><input name="link" required placeholder="https://..."></div>
+  <div id="codewrap"><label>Invite code</label><input name="code"></div>
+  <h2>When you are free</h2>
+  <p class="note" style="margin-top:0">Times use your timezone (<span id="tz"></span>). Add as many as you like. Between January 1 and February 28, 2027.</p>
+  <div id="slots"></div>
+  <div><button type="button" id="add">+ Add another time</button></div>
+  <div class="row"><div><label>Length</label><select name="duration"><option>10</option><option>15</option><option selected>20</option><option>30</option></select></div>
+  <div><label>Students per chat</label><select name="cap"><option>1</option><option>2</option><option selected>3</option></select></div></div>
+  <div><button class="primary" type="submit">Submit</button></div><div class="err" id="err"></div>
+</form></div>
+</div>
+<script>
+document.getElementById('tz').textContent = TZ.replace('_', ' ');
+const q = new URLSearchParams(location.search);
+if (q.get('code')) { document.querySelector('[name=code]').value = q.get('code'); document.getElementById('codewrap').classList.add('hide'); }
+const slotsEl = document.getElementById('slots');
+function addRow() {
+  const d = document.createElement('div');
+  d.className = 'slotrow';
+  d.innerHTML = '<input type="datetime-local" min="2027-01-01T07:00" max="2027-02-28T22:00" step="900"><button type="button" title="Remove">x</button>';
+  d.querySelector('button').onclick = () => d.remove();
+  slotsEl.appendChild(d);
+}
+addRow();
+document.getElementById('add').onclick = addRow;
+document.getElementById('f').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const err = document.getElementById('err');
+  err.textContent = '';
+  const starts = [...slotsEl.querySelectorAll('input')].map((i) => i.value).filter(Boolean).map((v) => new Date(v).toISOString());
+  if (!starts.length) { err.textContent = 'Please add at least one time.'; return; }
+  try {
+    const p = await api('pro', { method: 'POST', body: Object.fromEntries(['name', 'company', 'role', 'linkedin', 'bio', 'link', 'code'].map((k) => [k, f.get(k)])) });
+    await api('slots', { method: 'POST', body: { id: p.id, token: p.token, starts, duration: f.get('duration'), cap: f.get('cap') } });
+    const url = location.origin + '/manage?id=' + p.id + '&t=' + p.token;
+    document.getElementById('main').innerHTML = `<h2>You are in</h2><p class="ok"><b>Thank you.</b> Students can now book you.</p>
+      <p style="margin-top:12px">Save this private link. It lets you add or remove times and see who booked you:</p>
+      <div class="linkbox"><a href="${esc(url)}" style="color:#9be3b1">${esc(url)}</a></div>
+      <p class="note">Please keep this link to yourself. If you lose it, email us and we will resend it.</p>`;
+  } catch (e) { err.textContent = e.message; }
+});
+</script></body></html>

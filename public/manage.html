@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manage your times | uHacks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><script src="/app.js"></script></head>
+<body><div class="wrap">
+<script>document.write(HEAD)</script>
+<h1>Your times</h1>
+<p class="lead" id="who"></p>
+<p class="note">Times are shown in your timezone: <span id="tz"></span></p>
+<h2>Booked and open times</h2>
+<div id="slots"><p class="dim">Loading...</p></div>
+<h2>Add times</h2>
+<div id="addrows"></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><button id="more" type="button">+ Another time</button>
+<select id="dur" style="width:auto"><option>10</option><option>15</option><option selected>20</option><option>30</option></select>
+<select id="cap" style="width:auto"><option value="1">1 student</option><option value="2">2 students</option><option value="3" selected>3 students</option></select>
+<button class="primary" id="save" type="button">Add</button></div>
+<div class="err" id="err"></div>
+<h2>Your meeting link</h2>
+<form id="linkform"><div><input name="link" id="link" required></div><div><button type="submit">Update link</button></div><div class="err" id="lerr"></div></form>
+</div>
+<script>
+document.getElementById('tz').textContent = TZ.replace('_', ' ');
+const q = new URLSearchParams(location.search);
+const id = q.get('id'), token = q.get('t');
+let pro = null;
+
+async function load() {
+  const el = document.getElementById('slots');
+  try {
+    const d = await api('manage?id=' + encodeURIComponent(id) + '&token=' + encodeURIComponent(token));
+    pro = d.pro;
+    document.getElementById('who').textContent = pro.name + (pro.company ? ', ' + pro.company : '');
+    document.getElementById('link').value = pro.link;
+    if (!d.slots.length) { el.innerHTML = '<p class="dim">No times yet.</p>'; return; }
+    el.innerHTML = d.slots.map((s) => `<div class="box"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <div><b>${esc(fullTime(s.start))}</b> <span class="dim">${s.duration} min, up to ${s.cap}</span></div>
+      <button data-del="${s.id}">Remove</button></div>
+      ${s.bookings.length ? s.bookings.map((b) => `<div class="bk">${esc(b.name)} <span>${esc(b.email)}${b.school ? ', ' + esc(b.school) : ''}</span></div>`).join('') : '<div class="bk"><span>No bookings yet</span></div>'}</div>`).join('');
+    el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Remove this time? Anyone who booked it will lose it.')) return;
+      await api('slots', { method: 'DELETE', body: { id, token, slotId: b.dataset.del } });
+      load();
+    }));
+  } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+}
+const rows = document.getElementById('addrows');
+function addRow() {
+  const d = document.createElement('div');
+  d.className = 'slotrow';
+  d.innerHTML = '<input type="datetime-local" min="2027-01-01T07:00" max="2027-02-28T22:00" step="900"><button type="button">x</button>';
+  d.querySelector('button').onclick = () => d.remove();
+  rows.appendChild(d);
+}
+addRow();
+document.getElementById('more').onclick = addRow;
+document.getElementById('save').onclick = async () => {
+  const err = document.getElementById('err'); err.textContent = '';
+  const starts = [...rows.querySelectorAll('input')].map((i) => i.value).filter(Boolean).map((v) => new Date(v).toISOString());
+  try {
+    await api('slots', { method: 'POST', body: { id, token, starts, duration: document.getElementById('dur').value, cap: document.getElementById('cap').value } });
+    rows.innerHTML = ''; addRow(); load();
+  } catch (e) { err.textContent = e.message; }
+};
+document.getElementById('linkform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const err = document.getElementById('lerr'); err.textContent = '';
+  try {
+    await api('pro', { method: 'POST', body: { ...pro, id, token, link: document.getElementById('link').value } });
+    err.className = 'err ok'; err.textContent = 'Saved.';
+  } catch (e) { err.className = 'err'; err.textContent = e.message; }
+});
+load();
+</script></body></html>
